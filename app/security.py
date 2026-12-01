@@ -21,8 +21,30 @@ from __future__ import annotations
 import json
 from urllib.parse import urlsplit
 
+from starlette.requests import Request
+
+from . import throttle
 from .config import settings
 from .logging_setup import log_event
+
+# Browser security headers (OWASP A02). The UI loads nothing from other origins and has no inline script or style
+# (tests/test_ui_shell.py), so a strict policy is possible. HSTS is sent in production only: locally the site is HTTP.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+def security_headers() -> list[tuple[bytes, bytes]]:
+    headers = {
+        "content-security-policy": CSP,
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    }
+    if settings.is_production:
+        headers["strict-transport-security"] = "max-age=31536000; includeSubDomains"
+    return [(k.encode(), v.encode()) for k, v in headers.items()]
+
 
 CSRF_HEADER = "x-requested-with"
 CSRF_VALUE = "shift-copilot"
@@ -64,18 +86,22 @@ class SecurityMiddleware:
         path = scope.get("path", "")
         reason = csrf_problem(scope.get("method", "GET"), path, headers)
         if reason:
-            log_event("csrf_blocked", "warning", reason=reason, method=scope.get("method"))
+            log_event("csrf_blocked", "warning", reason=reason, method=scope.get("method"),
+                      client=throttle.client_ref(Request(scope)))
             body = json.dumps({"detail": "הבקשה נחסמה."}).encode()
             await send({"type": "http.response.start", "status": 403,
                         "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
-                                    (b"cache-control", b"no-store")]})
+                                    (b"cache-control", b"no-store"), *security_headers()]})
             await send({"type": "http.response.body", "body": body})
             return
 
         async def send_wrapper(message):
-            if message["type"] == "http.response.start" and path.startswith("/api/"):
-                message["headers"] = [h for h in message.get("headers", []) if h[0].lower() != b"cache-control"] + [
-                    (b"cache-control", b"no-store")]
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                if path.startswith("/api/"):
+                    headers = [h for h in headers if h[0].lower() != b"cache-control"] + [(b"cache-control", b"no-store")]
+                present = {h[0].lower() for h in headers}
+                message["headers"] = headers + [h for h in security_headers() if h[0] not in present]
             await send(message)
 
         await self.app(scope, receive, send_wrapper)

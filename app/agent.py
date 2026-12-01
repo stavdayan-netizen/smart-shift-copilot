@@ -28,7 +28,7 @@ from . import clock, cycle, cycle_service
 from .config import ROOT, settings
 from .costs import Usage, cost_usd
 from .db import Conversation, Message, Run, User, utcnow
-from .logging_setup import log_event, log_exception
+from .logging_setup import error_fields, log_event, log_exception
 from .tools import registry
 
 try:  # the SDK is optional at import time so tests run without it configured
@@ -184,6 +184,12 @@ def _summarise_result(result_text: str) -> str:
     return result_text[:90]
 
 
+def _error_summary(exc: BaseException) -> str:
+    """What `runs.error` keeps: the error type and where it happened, never the message (it can embed SQL parameters)."""
+    fields = error_fields(exc)
+    return f"{fields['error_type']}: " + " <- ".join(reversed(fields["stack"][-3:]))
+
+
 def _friendly(exc: Exception) -> str:
     if anthropic is not None:
         if isinstance(exc, (anthropic.RateLimitError, getattr(anthropic, "OverloadedError", anthropic.RateLimitError))):
@@ -309,5 +315,5 @@ def run_turn(db: Session, *, user: User, conversation: Conversation | None, text
     except Exception as exc:  # noqa: BLE001 - every failure becomes a run row and a visible message
         db.rollback()
         log_exception("agent_error", exc)
-        finish_run("error", f"{type(exc).__name__}: {exc}"[:2000])
+        finish_run("error", _error_summary(exc))
         yield {"type": "error", "message": _friendly(exc)}

@@ -95,7 +95,10 @@ class Settings:
 def load_settings() -> Settings:
     provider = _env("MODEL_PROVIDER", "anthropic")
     api_key = _env("ANTHROPIC_API_KEY")
-    environment = _env("APP_ENV", "local")
+    explicit_environment = _env("APP_ENV")
+    environment = explicit_environment or "local"
+    if environment not in ("local", "staging", "production"):
+        raise RuntimeError("APP_ENV must be local, staging or production")
     manager_password = _env("MANAGER_PASSWORD")
     app_secret = _env("APP_SECRET")
 
@@ -131,6 +134,12 @@ def load_settings() -> Settings:
         database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
     elif database_url.startswith("postgresql://"):
         database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+    if explicit_environment is None and not database_url.startswith("sqlite"):
+        # A server database without a stated environment is how a production deploy ends up with local defaults
+        # (no Secure cookie, a random per-process secret, no strength checks). Refuse instead of guessing.
+        raise RuntimeError("APP_ENV is not set but DATABASE_URL points to a database server; set APP_ENV to "
+                           "production, staging or local")
 
     return Settings(
         manager_name=" ".join((_env("MANAGER_NAME", "manager") or "manager").split()),

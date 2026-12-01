@@ -18,7 +18,9 @@ import secrets
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no I, O, 0, 1
 CODE_LENGTH = 10
-_N, _R, _P = 2**14, 8, 1  # about 16 MB and a few tens of milliseconds
+# OWASP's listed scrypt settings include N=2^14, r=8, p=5: the same 16 MB, five times the work of p=1. Hashes store
+# their own parameters, so older p=1 hashes keep verifying and are replaced when a code is rotated.
+_N, _R, _P = 2**14, 8, 5
 _DKLEN = 32
 
 

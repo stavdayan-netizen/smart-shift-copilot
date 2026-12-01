@@ -124,8 +124,8 @@ def test_health_reports_pending_migrations(client, monkeypatch, log_lines):
     monkeypatch.setattr(main, "schema_status", lambda e: {"state": "pending", "current": None, "head": "0001"})
     r = client.get("/health")
     assert r.status_code == 503
-    assert any("migrations pending" in p for p in r.json()["detail"]["problems"])
-    assert log_lines.events("health_failed")
+    assert r.json()["detail"] == {"status": "degraded"}  # SC-03: the cause is in the log, not in the public response
+    assert any("migrations pending" in p for e in log_lines.events("health_failed") for p in e["problems"])
 
 
 def test_unknown_tool_logs_without_input(client, db, log_lines):

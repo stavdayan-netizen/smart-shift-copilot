@@ -53,10 +53,10 @@ def test_override_is_refused_in_production(monkeypatch):
     assert config.load_settings().clock_override is None   # production without it starts normally
 
 
-def test_override_is_visible_in_health_and_in_logs(client, monkeypatch, log_lines):
-    assert client.get("/health").json()["clock"] == "real"
+def test_override_is_visible_in_logs_and_not_in_the_public_health_check(client, monkeypatch, log_lines):
+    assert client.get("/health").json() == {"status": "ok"}
     monkeypatch.setattr(clock, "_override", datetime(2026, 11, 17, 19, 59, 30, tzinfo=timezone.utc))
-    assert client.get("/health").json()["clock"] == "override"
+    assert client.get("/health").json() == {"status": "ok"}  # SC-03: nothing about the clock goes out unauthenticated
     from app.main import app
 
     with TestClient(app):

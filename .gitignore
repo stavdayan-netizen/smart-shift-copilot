@@ -1,4 +1,8 @@
 .env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
 *.db
 *.db-journal
 __pycache__/

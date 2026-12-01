@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read  # the default token can read the repository and nothing else
+
 jobs:
   tests:
     name: tests (SQLite, model mocked)

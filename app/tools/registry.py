@@ -50,7 +50,7 @@ def execute(name: str, tool_input: dict[str, Any], db: Session, *, user_id: int 
         result = {"error": str(exc)}
     except Exception as exc:  # the loop must survive a bad input; the model sees the error
         status, extra = "error", error_fields(exc)
-        result = {"error": f"{type(exc).__name__}: {exc}"}
+        result = {"error": f"the tool failed unexpectedly ({type(exc).__name__})"}  # never the message: it may hold SQL parameters
     # Operational log: tool name, outcome and timing only; never the input or the result.
     log_event("tool_executed", "info" if status == "ok" else "warning", tool=name, status=status,
               duration_ms=int((time.monotonic() - started) * 1000), **extra)

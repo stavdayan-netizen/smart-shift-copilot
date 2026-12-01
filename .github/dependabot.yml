@@ -1,0 +1,13 @@
+# Proposals only: every update arrives as a pull request that runs the full test suite (requirements.txt is
+# pinned on purpose, so nothing changes without review).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
