@@ -27,7 +27,7 @@ Lessons, so the next deployment is shorter:
 - `railway ssh -- <command>` hung on Windows (no output after 80 s). Plain OpenSSH works: register a dedicated key (`railway ssh keys add`), take the host and user from `railway ssh config -s web -i <key> --dry-run`, then `ssh -i <key> -o IdentitiesOnly=yes <user>@ssh.railway.com "python -m app.seed --confirm-fictional"`. Save the printed codes to a file outside the repository instead of the terminal.
 - Postgres on Railway is currently version 18 (CI tests 16); migrations 0001-0004 ran cleanly on it.
 - The scheduling clock is the real one in production (`CLOCK_OVERRIDE` is refused), so the form is only open between the weekly opening (Thursday 22:00 or first publication) and Tuesday 22:00 Asia/Jerusalem.
-- Still open: no HSTS/CSP headers (issue #15), no per-IP login throttle (`CLIENT_IP_HEADER` not verified), issue #24.
+- Fixed on branch `security-audit-top10-2025` (pending review): HSTS in production, a strict CSP and other browser headers. Still open: no per-IP login throttle (`CLIENT_IP_HEADER` not verified), issue #24.
 
 ## Philosophy (from the instructor)
 Plan first · test locally · CI as quality gate · secrets only in Variables · Postgres with persistent volume and backups · health check · documented rollback · watch cost and failures.
@@ -54,7 +54,7 @@ Plan first · test locally · CI as quality gate · secrets only in Variables ·
 See `architecture.md` §10. `CLOCK_OVERRIDE` is forbidden in production (startup check). Set `APP_ENV=production`, `TIMEZONE=Asia/Jerusalem`, `DAILY_CAP_USD` low (e.g. 2–3) until measured.
 
 ## Static assets
-The UI loads nothing from other origins (fonts are self-hosted, no CDN scripts), so a strict Content-Security-Policy (`default-src 'self'`) is a candidate hardening step before real use; it is **not** configured yet and is tracked in the hardening issue (#15).
+The UI loads nothing from other origins (fonts are self-hosted, no CDN scripts), so a strict Content-Security-Policy (`default-src 'self'`) is a candidate hardening step before real use; it is configured in `app/security.py` (see `docs/security-audit/remediation.md`); keep the UI free of inline script, inline style and other origins, or the policy must be revisited.
 
 ## Rollback
 Deployments → previous green → Redeploy; migrations must be backward compatible one version (`runbook.md` §13, §15). Restore drill before demo day.
