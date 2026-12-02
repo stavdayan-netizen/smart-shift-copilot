@@ -2,7 +2,7 @@
 
 Companion to [findings.md](findings.md) (OWASP Top 10:2025, audited commit `4a0d6d7`). Branch `security-audit-top10-2025`, pull request #55. Date: 2026-12-02.
 
-**Status:** pushed; pull request #55 is open and **not merged**. The first CI run failed in the PostgreSQL job because the new fail-closed `APP_ENV` check (SC-02) also applies to CI; the workflow now sets `APP_ENV: local` for that job (see "CI" below).
+**Status:** pushed; pull request #55 is open and **not merged**. CI is green (SQLite, PostgreSQL 16 and the skipped-by-design `evals` job) after two fixes that the local run could not show; see below.
 
 ## Final status of the ten findings
 
@@ -48,7 +48,7 @@ Also added focused authorization tests: employees get 403 on every manager route
 | Bandit | 7 low or medium items, all in developer scripts, none in `app/` (unchanged by the fixes) |
 | Running app on loopback | Headers present on `/`, login and mock-model chat work, no CSP violation in one browser's console, logout returns 204 and the session then gets 401 |
 
-**Verified in CI (GitHub Actions, Ubuntu, SQLite and PostgreSQL 16):** the SQLite job passed on the first run. The PostgreSQL job failed on the first run (the `APP_ENV` interaction above); its result after the fix is recorded in the pull request.
+**Verified in CI (GitHub Actions, Ubuntu, SQLite and PostgreSQL 16):** the SQLite job passed on every run. The PostgreSQL job failed twice, both caused by the fail-closed `APP_ENV` check (SC-02) meeting a server `DATABASE_URL` without a stated environment: first the CI `alembic upgrade head` step (fixed by `APP_ENV: local` in the workflow), then three clock-override tests that cleared `APP_ENV` (fixed by stating it in the test). The third run passed all jobs. The `evals` job makes no model call without the `ANTHROPIC_API_KEY` secret, which is not configured; it only printed its skip message.
 
 **Not verified (production and deployed behavior):**
 
