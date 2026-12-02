@@ -1,6 +1,6 @@
 # Security audit: OWASP Top 10:2025 (findings)
 
-Target: Smart Shift Copilot / Shiftimizer, commit `4a0d6d7` (main, 2026-11-18). Audit date: 2026-12-01. Status: **findings, before fixes.**
+Target: Smart Shift Copilot / Shiftimizer, commit `4a0d6d7` (main, 2026-11-18). Audit date: 2026-12-01. Status: **findings as first reported, before fixes.** What was fixed, verified and left open is in [remediation.md](remediation.md).
 
 ## Method and limits
 

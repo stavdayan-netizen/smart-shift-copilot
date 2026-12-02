@@ -18,6 +18,7 @@ Each entry: Symptoms · Signals · Diagnose · Recover · Verify · Rollback/esc
 
 ## 4. Authentication problems [EXISTS: per-account login]
 - **Symptoms:** an employee cannot log in, the manager cannot log in, everyone is logged out, or a browser action returns 403 "Request blocked.".
+- **Behavior to know:** logout signs the account out on **every** device (it bumps `token_version`, audited as `session.logout`); someone reporting "I was logged out everywhere" may simply have logged out elsewhere.
 - **Signals:** `auth_failed` (`reason`: `bad_credentials`, `no_valid_session`, `stale_session`, `unknown_user_in_session`, `bad_cron_secret`), `login_blocked` (`scope`: `name` and/or `ip`, `retry_after`), `forbidden`, `csrf_blocked` (`reason`), startup warnings `manager_login_disabled` and `ip_throttle_disabled`. Logs never contain names or codes; use `user_id` and the `request_id` the user can read from the `X-Request-ID` header.
 - **Diagnose:**
   - *One employee:* 429 means locked (5 failures, 60 s then doubling up to 15 min); wait, or the employee is typing the wrong code. If the code is lost, rotate it. `python -m app.users list` shows whether the account has a code.

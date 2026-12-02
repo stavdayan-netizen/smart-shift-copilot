@@ -147,6 +147,20 @@ If the value itself contains a double quote, enter it in the dashboard instead.
 
 What prints secrets, so never paste its output into a chat, an issue or a commit: `railway variable list` (plain, `--kv` or `--json`), `railway run env`, `railway shell`, and `railway config pull --include-variables`, which would also write them into the authoring file.
 
+### 3.5 Requirements added by the 2026-12 security audit
+
+These follow from `docs/security-audit/remediation.md`; check them before the next deploy of this branch.
+
+| Requirement | Detail |
+|---|---|
+| `APP_ENV` on **every** service that imports the app settings (`web` and `digest`) | It must be `production` (or `staging`, `local`). If `DATABASE_URL` is a server database and `APP_ENV` is missing, the service now **refuses to start** instead of running with local defaults. Any other value is refused too. |
+| Health check | `GET /health` returns only `{"status": "ok"}` (200) or `{"detail": {"status": "degraded"}}` (503). Railway's health check only needs the status code. The cause is in the `health_failed` log event. Nothing that read the old fields (`env`, `model`, `db`, `clock`, `problems`) from `/health` will find them. |
+| Browser headers | Every response now carries a Content-Security-Policy (`default-src 'self'`, no inline script or style), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`; production adds `Strict-Transport-Security`. TLS ends at Railway's edge, so HSTS only takes effect over the public HTTPS domain. Adding a CDN, analytics script or inline style requires revisiting `app/security.py`. |
+| Logs | Security events carry a `client` field: a short keyed hash of the caller's address, not the address. Behind Railway's proxy it identifies the proxy unless `CLIENT_IP_HEADER` is set; verify which header Railway's edge appends before setting it (not verified here). |
+| Dependency updates | `.github/dependabot.yml` proposes pip and Actions updates as pull requests; nothing changes without review. |
+
+**Behavior change: logout.** Logging out now invalidates the account's session everywhere, on every device and browser, not only the browser that logged out (the account's `token_version` is bumped and the logout is audited as `session.logout`). Anyone signed in on another device must log in again. This is deliberate: a copied session cookie stops working at logout.
+
 ## 4. First deployment, step by step
 
 Start from a clean clone of `main` with `pytest -q` green, signed in to Railway and GitHub.
