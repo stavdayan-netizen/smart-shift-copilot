@@ -2,7 +2,7 @@
 
 Companion to [findings.md](findings.md) (OWASP Top 10:2025, audited commit `4a0d6d7`). Branch `security-audit-top10-2025`, pull request #55. Date: 2026-12-02.
 
-**Status:** pushed; pull request #55 is open and **not merged**. CI is green (SQLite, PostgreSQL 16 and the skipped-by-design `evals` job) after two fixes that the local run could not show; see below.
+**Status:** delivered through pull request #55, merged into `main` on 2026-12-02 after CI passed on the final commit. CI is green (SQLite, PostgreSQL 16 and the skipped-by-design `evals` job) after two fixes that the local run could not show; see below.
 
 ## Final status of the ten findings
 
