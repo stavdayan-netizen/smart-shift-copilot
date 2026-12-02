@@ -79,19 +79,31 @@ Conclusion: compatible with the described production setup. Remaining deployment
 4. **The CSP assumes nothing is loaded from other origins and no inline script or style exists.** Adding a CDN, analytics script or inline style requires revisiting `app/security.py`; `tests/test_ui_shell.py` guards the inline rules.
 5. Login now costs about five times the hashing work of before; the per-name and per-address throttles bound it.
 
-## Remaining unverified secret-scanner findings
+## Secret-scanner findings: reviewed (2026-12-02)
 
-Scanners flagged these locations **at the audited commit `4a0d6d7`** (Gitleaks 8.30.1: 1; detect-secrets 1.5.0: 18). **None has been inspected or confirmed either way**: during the audit the flagged lines were masked before any reading, and the Git history was not scanned. They look like test fixtures, CI test values, an example file and one constant, but that is inference.
+The 19 flags (Gitleaks 1, detect-secrets 18) raised at the audited commit `4a0d6d7` were reviewed with a **local, deterministic classifier**. It never printed, logged or reported a value, a line or a hash, and nothing from the flagged lines went to a model. For each flag it recovered the flagged string exactly by testing the line's substrings against the scanner's own SHA-1 (all 19 were recovered; the Gitleaks flag shares its line with a detect-secrets flag and was matched to that value), then classified it from structure and context only: known real-token formats (Anthropic, OpenAI, AWS, GitHub, Slack, Stripe, JWT, private keys), marker words, placeholder syntax, repetition, whether it is a readable word or phrase rather than random, whether it appears anywhere outside tests and CI, and what the surrounding file does.
 
-| File (line at the audited commit) | Scanner |
-|---|---|
-| `tests/conftest.py` 19 | Gitleaks and detect-secrets |
-| `tests/conftest.py` 18, 23; `tests/test_auth.py` 164; `tests/test_clock.py` 48; `tests/test_config.py` 37, 47, 64; `tests/test_logging.py` 10, 28 | detect-secrets |
-| `.github/workflows/ci.yml` 23, 24, 38, 51 | detect-secrets |
-| `.env.example` 21; `docs/deploy-railway.md` 112, 290 | detect-secrets |
-| `app/passwords.py` 19 | detect-secrets (high-entropy string; by its use it is probably the access-code alphabet, unverified) |
+**Result: 13 confirmed test or example values, 6 confirmed by structure (test-only), 0 potential real credentials, 0 unresolved. No flag matched a known real-token format. No credential rotation is required on this evidence.**
 
-Owner action: review these lines; if any is a real credential, rotate it. Line numbers have since shifted in files this branch edited.
+| File (line at `4a0d6d7`) | Scanner and rule | Classification | Deterministic evidence (no value shown) |
+|---|---|---|---|
+| `.env.example` 21 | detect-secrets, Basic Auth Credentials | Confirmed example value | 4 characters, very low variety, an ordinary word that appears in 22 application files |
+| `.github/workflows/ci.yml` 23, 24 | detect-secrets, Secret Keyword | Confirmed test value | Marker word, readable lowercase phrase, inside a CI job that runs the tests with the fake model, appears only in test and CI files |
+| `.github/workflows/ci.yml` 38, 51 | detect-secrets, Secret Keyword; Basic Auth Credentials | Confirmed test value | 8-character ordinary word with a marker word, in the same CI test job, on the lines that configure the CI database service's own credentials |
+| `app/passwords.py` 19 | detect-secrets, Base64 High Entropy String | Confirmed non-secret constant | 32 all-unique characters, used as the character set of `secrets.choice` (the access-code alphabet) |
+| `docs/deploy-railway.md` 112 | detect-secrets, Secret Keyword | Confirmed non-credential text | A prose sentence of ordinary words, no digits; the keyword rule matched text, not a value |
+| `docs/deploy-railway.md` 290; `tests/test_config.py` 64 | detect-secrets, Secret Keyword | Confirmed example value | 5-character ordinary word found in several application files |
+| `tests/conftest.py` 18, 19, 23 | detect-secrets, Secret Keyword | Confirmed test value | Marker words, readable phrases or ordinary words, appear only in test and CI files |
+| `tests/conftest.py` 19 | Gitleaks, generic-api-key | Confirmed test value | Same line and value as the detect-secrets flag above |
+| `tests/test_auth.py` 164; `tests/test_clock.py` 48; `tests/test_config.py` 37, 47; `tests/test_logging.py` 10, 28 | detect-secrets, Secret Keyword; Hex High Entropy String | **Confirmed by structure (test-only)** | No marker word, but each string appears **only** in test files, in no application, configuration, example, CI or deployment file, with entropy below the range of random credentials |
+
+**What this does and does not establish.** The six test-only values are confirmed by structure, not by an explicit marker: a deterministic check cannot prove that nobody once typed a real secret into a test literal. If the repository owner recognizes any of those six lines (`tests/test_auth.py` 164, `tests/test_clock.py` 48, `tests/test_config.py` 37 and 47, `tests/test_logging.py` 10 and 28) as something real, treat it as exposed and rotate it. The review covered only these 19 flags in the tree at the audited commit: **Git history was not scanned**, no other file was scanned, and detector recall is limited, so this does not show that the repository contains no secret.
+
+## Deployment and manual functional verification (owner-reported)
+
+The repository owner reports that pull request #55 was **deployed to Railway successfully** and that **manual post-deployment functional checks passed**. The specific checks were not recorded in this repository, and this report cannot add detail to them.
+
+**This is not a production security audit.** It is a functional confirmation that the deployed application works. Not performed or not recorded: inspection of the response headers and HSTS through Railway's edge, TLS review, a check of the production variables beyond `APP_ENV=production` on `web` (owner-verified earlier), dynamic security testing, scanning of the production site, and a check of the session behavior at the first deploy. The "Not verified" list above therefore still applies to security behavior in production, except that startup, health and basic function are reported working.
 
 ## Other residual risk
 
@@ -99,7 +111,7 @@ Owner action: review these lines; if any is a real credential, rotate it. Line n
 |---|---|
 | Audit log immutability | Enforced through the ORM only, not by the database; a database administrator can change rows |
 | Alerting | A runbook recommendation only; no automatic alert on `login_blocked` or repeated `auth_failed` |
-| Detection limits | One reviewer plus tools; no dynamic test, no TLS or hosting review, no Git history scan |
+| Detection limits | One reviewer plus tools; no dynamic test, no TLS or hosting review, **no Git history scan** (the 19 flags are reviewed, history is not) |
 
 ## Reproduce
 
