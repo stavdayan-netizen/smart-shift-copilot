@@ -13,7 +13,7 @@ Target: Smart Shift Copilot / Shiftimizer, commit `4a0d6d7` (main, 2026-11-18). 
 
 ## Result in one line
 
-**No critical or high findings.** Ten findings (3 medium, 5 low, 2 informational); SC-09 is an accepted-risk note and the rest are planned fixes. The codebase shows deliberate security work: server-side authorization on every route (with a route-inventory test), scrypt-hashed random access codes, signed sessions, CSRF defence, DB-backed login throttling, secret-scrubbing logs, an append-only audit log, read-only AI tools, and a front end without HTML-injection sinks.
+**No critical or high findings.** Ten findings (3 medium, 5 low, 2 informational); SC-09 is a deferred-risk note (to be scheduled, not accepted permanently) and the rest are planned fixes. The codebase shows deliberate security work: server-side authorization on every route (with a route-inventory test), scrypt-hashed random access codes, signed sessions, CSRF defence, DB-backed login throttling, secret-scrubbing logs, an append-only audit log, read-only AI tools, and a front end without HTML-injection sinks.
 
 ## Findings
 
@@ -27,7 +27,7 @@ Target: Smart Shift Copilot / Shiftimizer, commit `4a0d6d7` (main, 2026-11-18). 
 | SC-06 | Medium | A07 | **Logout does not revoke the session**: it only deletes the cookie. A stolen cookie works until it expires (24 hours) | `app/main.py` `logout`; `app/auth.py` token has no server-side state | On logout, bump the account's `token_version` (signs out everywhere, documented) and audit it; tests |
 | SC-07 | Low | A09 | Security events (`auth_failed`, `login_blocked`, `csrf_blocked`, `forbidden`) carry no client address; no alerting hook. Forensics after an attack would lack the source | `app/auth.py`, `app/security.py`, `app/logging_setup.py` | Add the trusted client address (when configured) to those events; alerting stays a documented runbook item |
 | SC-08 | Low | A10, A09 | **Raw exception text is exposed in two places**: unexpected tool errors return `Type: message` to the model (and it may relay it), and `runs.error` stores the full message (up to 2,000 chars), contradicting the module's own "never log messages" rule | `app/tools/registry.py`, `app/agent.py` `finish_run` | Return and store only the error type and a short stack; tests |
-| SC-09 | Info | A06, A07 | Design notes, **accepted risk, to be documented**: one shared manager credential, no MFA; name-keyed lockout lets anyone lock a named account for up to 15 minutes (the usual trade-off) | `app/auth.py`, `app/throttle.py` | Document in `docs/security-audit/`; no code change |
+| SC-09 | Info | A06, A07 | Design notes, **accepted risk, to be documented**: one shared manager credential, no MFA; name-keyed lockout lets anyone lock a named account for up to 15 minutes (the usual trade-off) | `app/auth.py`, `app/throttle.py` | Document as a deferred risk in `remediation.md`; schedule a second factor and a lockout that cannot be abused against a named account; no code change now |
 | SC-10 | Info | A02 | `.gitignore` covers `.env` but not `.env.*` variants or SQLite file extensions other than `.db` | `.gitignore` | Add `.env.*` (keeping `.env.example`) and `*.sqlite*` |
 
 ## Coverage by category

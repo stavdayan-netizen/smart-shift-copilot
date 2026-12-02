@@ -49,6 +49,7 @@ jobs:
           --health-retries 10
     env:
       MODEL_PROVIDER: fake
+      APP_ENV: local  # a server DATABASE_URL needs a stated environment (security audit SC-02)
       MANAGER_PASSWORD: ci-manager-password
       APP_SECRET: ci-secret-not-for-production
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shift_test
