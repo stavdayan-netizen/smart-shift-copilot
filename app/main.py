@@ -8,7 +8,6 @@ from __future__ import annotations
 import hmac
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -130,14 +129,12 @@ def health(db: Session = Depends(get_db)):
             log_exception("db_error", exc, where="health_schema")
     if settings.model_provider == "anthropic" and not settings.anthropic_api_key:
         problems.append("ANTHROPIC_API_KEY missing")
-    body = {"status": "ok" if not problems else "degraded", "env": settings.environment, "model": settings.model,
-            "provider": settings.model_provider, "db": "sqlite" if settings.is_sqlite else "postgres", "problems": problems,
-            "clock": "override" if clock.is_overridden() else "real",
-            "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    # Unauthenticated: only the verdict goes out. The details (environment, model, database, clock, causes) are in the
+    # logs and in the startup event, never in this response.
     if problems:
         log_event("health_failed", "warning", problems=problems)
-        raise HTTPException(503, body)
-    return body
+        raise HTTPException(503, {"status": "degraded"})
+    return {"status": "ok"}
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +150,8 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
 
 
 @app.post("/api/logout", status_code=204)
-def logout():
+def logout(request: Request, db: Session = Depends(get_db)):
+    auth.end_session(db, request)  # a copied cookie must stop working too, not only this browser's copy
     # Build the response first: a cookie deleted on an injected Response is lost when a new Response is returned.
     response = Response(status_code=204)
     response.delete_cookie(auth.COOKIE_NAME, path="/")

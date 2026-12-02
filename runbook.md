@@ -2,7 +2,7 @@
 
 **Status:** structure and incident list are written ahead of the code. Every entry is tagged **[EXISTS]** (works today in the instructor's code), **[PLANNED]** (depends on a feature or command not built yet) — do not treat PLANNED steps as verified. Remove tags as features land, and add an entry for every new failure mode (`practice.md` §6). Railway steps follow the instructor's runbook (`docs/deploy-railway.md` §6–§8).
 
-Common first moves: Railway → service → **Deployments** / **Logs**; filter logs by `request_id` or `event`. `GET /health` shows `problems`.
+Common first moves: Railway → service → **Deployments** / **Logs**; filter logs by `request_id` or `event`. `GET /health` answers `ok` or `degraded` only; the cause is in the `health_failed` log event (`problems`).
 
 Each entry: Symptoms · Signals · Diagnose · Recover · Verify · Rollback/escalate.
 
@@ -18,6 +18,7 @@ Each entry: Symptoms · Signals · Diagnose · Recover · Verify · Rollback/esc
 
 ## 4. Authentication problems [EXISTS: per-account login]
 - **Symptoms:** an employee cannot log in, the manager cannot log in, everyone is logged out, or a browser action returns 403 "Request blocked.".
+- **Behavior to know:** logout signs the account out on **every** device (it bumps `token_version`, audited as `session.logout`); someone reporting "I was logged out everywhere" may simply have logged out elsewhere.
 - **Signals:** `auth_failed` (`reason`: `bad_credentials`, `no_valid_session`, `stale_session`, `unknown_user_in_session`, `bad_cron_secret`), `login_blocked` (`scope`: `name` and/or `ip`, `retry_after`), `forbidden`, `csrf_blocked` (`reason`), startup warnings `manager_login_disabled` and `ip_throttle_disabled`. Logs never contain names or codes; use `user_id` and the `request_id` the user can read from the `X-Request-ID` header.
 - **Diagnose:**
   - *One employee:* 429 means locked (5 failures, 60 s then doubling up to 15 min); wait, or the employee is typing the wrong code. If the code is lost, rotate it. `python -m app.users list` shows whether the account has a code.
@@ -28,6 +29,8 @@ Each entry: Symptoms · Signals · Diagnose · Recover · Verify · Rollback/esc
 - **Recover:** `python -m app.users rotate "Name"` against the target database (prints a new code once; hand it over out of band; this also signs that person out everywhere). Lockouts expire by themselves; there is no manual unlock in the MVP (a locked name has to wait out the delay, at most 15 minutes; rotating the code does not clear a lock).
 - **Verify:** the person can log in; `GET /api/me` returns the right role; an `audit_log` row `user.code_rotated` exists for a rotation.
 - **Escalate:** a burst of `login_blocked` / `auth_failed` for many names is guessing: leave the limits on, rotate the manager password and `APP_SECRET`, and review `audit_log`. A leaked code: rotate it and review that person's recent activity.
+
+**Security events to watch (OWASP A09).** Each carries a `client` field: a short keyed hash of the caller's address, so events from one source can be correlated without the log holding addresses (behind a proxy it identifies the proxy unless `CLIENT_IP_HEADER` is set). Look for repeated `auth_failed` with `reason=bad_credentials`, any `login_blocked`, `csrf_blocked`, `forbidden`, and an unexpected `logout`. There is no automatic alerting: set a Railway log alert on these event names, or review them after any incident.
 
 ## 5. Employee submission failures [EXISTS: the availability form and API]
 - **Symptoms:** a save fails in the form (a red message), the form shows "not open" when the employee expects it open, or an employee reports a submission that is missing.

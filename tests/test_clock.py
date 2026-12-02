@@ -32,7 +32,7 @@ def test_override_freezes_the_clock(monkeypatch):
 
 @pytest.mark.parametrize("value", ["2026-11-17T21:59:30+02:00", "2026-11-17T19:59:30Z", "2026-11-17T19:59:30+00:00"])
 def test_override_accepts_iso_instants_with_an_offset(monkeypatch, value):
-    _env(monkeypatch, CLOCK_OVERRIDE=value)
+    _env(monkeypatch, CLOCK_OVERRIDE=value, APP_ENV="local")  # a server DATABASE_URL (PostgreSQL CI) needs a stated environment
     assert config.load_settings().clock_override == value
     assert clock._parse(value) == datetime(2026, 11, 17, 19, 59, 30, tzinfo=timezone.utc)
 
@@ -53,10 +53,10 @@ def test_override_is_refused_in_production(monkeypatch):
     assert config.load_settings().clock_override is None   # production without it starts normally
 
 
-def test_override_is_visible_in_health_and_in_logs(client, monkeypatch, log_lines):
-    assert client.get("/health").json()["clock"] == "real"
+def test_override_is_visible_in_logs_and_not_in_the_public_health_check(client, monkeypatch, log_lines):
+    assert client.get("/health").json() == {"status": "ok"}
     monkeypatch.setattr(clock, "_override", datetime(2026, 11, 17, 19, 59, 30, tzinfo=timezone.utc))
-    assert client.get("/health").json()["clock"] == "override"
+    assert client.get("/health").json() == {"status": "ok"}  # SC-03: nothing about the clock goes out unauthenticated
     from app.main import app
 
     with TestClient(app):

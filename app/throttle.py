@@ -71,6 +71,12 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def client_ref(request: Request) -> str:
+    """A short keyed hash of the client address for log correlation. The raw address is never written, in keeping
+    with this module's rule that nothing stores names or addresses."""
+    return ip_key(client_ip(request))[:12]
+
+
 def blocked_for(db: Session, keys: list[str]) -> int:
     """Seconds until the longest lock among `keys` ends; 0 if none is locked."""
     t = now()

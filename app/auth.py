@@ -86,7 +86,7 @@ def authenticate(db: Session, request: Request, name: str, code: str) -> User:
     if wait_name or wait_ip:
         wait = max(wait_name, wait_ip)
         log_event("login_blocked", "warning", scope=[s for s, w in (("name", wait_name), ("ip", wait_ip)) if w],
-                  retry_after=wait)
+                  retry_after=wait, client=throttle.client_ref(request))
         minutes = max(1, round(wait / 60))
         when = "בעוד דקה" if minutes == 1 else f"בעוד {minutes} דקות"
         raise HTTPException(429, f"יותר מדי ניסיונות כושלים. אפשר לנסות שוב {when}.",
@@ -100,11 +100,27 @@ def authenticate(db: Session, request: Request, name: str, code: str) -> User:
         throttle.record_failure(db, nkey, **throttle.NAME_POLICY)
         if ikey:
             throttle.record_failure(db, ikey, **throttle.IP_POLICY)
-        log_event("auth_failed", "warning", reason="bad_credentials", user_id=user.id if user is not None else None)
+        log_event("auth_failed", "warning", reason="bad_credentials", user_id=user.id if user is not None else None,
+                  client=throttle.client_ref(request))
         raise HTTPException(401, GENERIC_FAILURE)
     throttle.record_success(db, nkey)
     log_event("login_succeeded", user_id=user.id, role=user.access_role)
     return user
+
+
+def end_session(db: Session, request: Request) -> None:
+    """Sign the caller out for real. Bumping token_version invalidates every copy of the session cookie, on every
+    device (the same switch as rotating a code). A missing, forged, expired or already stale cookie does nothing."""
+    parsed = read_token(request.cookies.get(COOKIE_NAME))
+    if parsed is None:
+        return
+    user = db.get(User, parsed[0])
+    if user is None or user.token_version != parsed[1]:
+        return
+    with audited(db):
+        user.token_version += 1
+        record(db, actor_id=user.id, action="session.logout", entity="user", entity_id=user.id, after={"name": user.name})
+    log_event("logout", user_id=user.id)
 
 
 # ---------------------------------------------------------------------------
@@ -114,14 +130,14 @@ def authenticate(db: Session, request: Request, name: str, code: str) -> User:
 def current_user(request: Request, db: Session) -> User:
     parsed = read_token(request.cookies.get(COOKIE_NAME))
     if parsed is None:
-        log_event("auth_failed", reason="no_valid_session")
+        log_event("auth_failed", reason="no_valid_session", client=throttle.client_ref(request))
         raise HTTPException(401, SIGN_IN_REQUIRED)
     user = db.get(User, parsed[0])
     if user is None:
-        log_event("auth_failed", "warning", reason="unknown_user_in_session")
+        log_event("auth_failed", "warning", reason="unknown_user_in_session", client=throttle.client_ref(request))
         raise HTTPException(401, SIGN_IN_REQUIRED)
     if user.token_version != parsed[1]:
-        log_event("auth_failed", reason="stale_session", user_id=user.id)
+        log_event("auth_failed", reason="stale_session", user_id=user.id, client=throttle.client_ref(request))
         raise HTTPException(401, SIGN_IN_REQUIRED)
     return user
 
@@ -133,7 +149,7 @@ def require_user(request: Request, db: Session = Depends(get_db)) -> User:
 def _require_role(role: str, request: Request, user: User) -> User:
     if user.access_role != role:
         log_event("forbidden", "warning", user_id=user.id, required=role, actual=user.access_role,
-                  method=request.method)
+                  method=request.method, client=throttle.client_ref(request))
         raise HTTPException(403, "אין הרשאה לפעולה הזו.")
     return user
 
